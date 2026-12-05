@@ -1,8 +1,21 @@
+document.documentElement.classList.add('js');
+
+// Hospital contact numbers. Fill these in ONLY with numbers confirmed by the hospital.
+// Use the local format, e.g. '0300 1234567'. Buttons for an empty number are hidden on the live site.
+const CONTACT = {
+  call: '0306 6231209',
+  whatsapp: '0306 6231209',
+  emergency: '0306 6231209',
+};
+
+// Optional per-doctor details. Fill `qualification` and `speciality` only with details confirmed by the hospital.
 const doctors = [
-  { id: 'khalid', name: 'Dr. Khalid', image: 'images/dr_khalid.webp', booking: 'slot', schedule: 'Mon–Thu, Sat–Sun', hours: '10:00 am – 7:00 pm', closed: [5], note: '10-minute appointments' },
-  { id: 'ahmed', name: 'Dr. Ahmed', image: 'images/dr_ahmed.webp', booking: 'slot', schedule: 'Mon–Thu, Sat–Sun', hours: '10:00 am – 7:00 pm', closed: [5], note: '10-minute appointments' },
-  { id: 'ehsan', name: 'Dr. Ehsan', image: 'images/dr_ehsan.webp', booking: 'slot', schedule: 'Mon–Sat', hours: '10:00 am – 7:00 pm', closed: [0], note: '10-minute appointments' },
-  { id: 'abuzar', name: 'Dr. Abu Zar', image: 'images/dr_abuzar.webp', booking: 'queue', schedule: 'Monday & Wednesday', hours: '11:00 am – 2:00 pm', closed: [0, 2, 3, 4, 5, 6], note: 'First-come, first-served queue' },
+  // Details from the hospital's doctor poster (confirmed by the site owner, Dec 2026).
+  // sessions: opening times in minutes after midnight, e.g. [[540, 1020]] = 9:00 am – 5:00 pm.
+  { id: 'khalid', name: 'Dr. Khalid Arbi', qualification: 'MBBS', speciality: 'Medical Director', services: [], image: 'images/dr_khalid.webp', booking: 'slot', schedule: 'Saturday – Thursday', hours: '9:00 am – 5:00 pm', dayOff: 'Friday off', closed: [5], sessions: [[540, 1020]] },
+  { id: 'ahmed', name: 'Dr. Ahmed Mutee-ur-Rasool', qualification: 'BDS', speciality: 'Dental Surgeon', services: ['Dental X-ray', 'Scaling', 'Filling', 'Teeth whitening'], image: 'images/dr_ahmed.webp', booking: 'slot', schedule: 'Saturday – Thursday', hours: '10:00 am – 6:00 pm', dayOff: 'Friday off', closed: [5], sessions: [[600, 1080]] },
+  { id: 'ehsan', name: 'Dr. Ahsan Bashir Arbi', qualification: 'MBBS, FCPS (Cardiology)', speciality: 'Consultant Cardiologist', services: ['ECG', 'Echo', 'ETT', 'Holter', 'CCU'], image: 'images/dr_ehsan.webp', booking: 'slot', schedule: 'Monday – Saturday', hours: '11:00 am – 2:00 pm & 4:00 pm – 7:00 pm', dayOff: 'Sunday off', closed: [0], sessions: [[660, 840], [960, 1140]] },
+  { id: 'abuzar', name: 'Dr. Abuzar Siddique', qualification: 'MBBS, MCPS', speciality: 'ENT Specialist', services: ['Ear problems', 'Nose problems', 'Throat problems', 'Hearing issues', 'Sinus problems'], image: 'images/dr_abuzar.webp', booking: 'queue', schedule: 'Every Wednesday & Saturday', hours: '11:00 am – 2:00 pm', dayOff: '', closed: [0, 1, 2, 4, 5], sessions: [[660, 840]] },
 ];
 
 // Paste the deployed Google Apps Script Web App URL here (must end in /exec).
@@ -19,7 +32,9 @@ const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'Jul
 
 function cardMarkup(d, index) {
   const queue = d.booking === 'queue';
-  return `<article class="doctor-card"><div class="doctor-photo-wrap"><img class="doctor-photo" src="${d.image}" alt="${d.name}" loading="lazy"><span class="doctor-ordinal">0${index + 1} / 04</span></div><div class="doctor-info"><h3 class="doctor-name">${d.name}</h3><p class="doctor-credential">Arbi Hospital Dinga</p><span class="doctor-badge ${queue ? 'queue' : 'slot'}"><i></i>${queue ? 'Queue appointment' : 'By appointment'}</span><div class="doctor-card-foot"><span class="schedule-small">${d.schedule}</span><button class="doctor-book" data-doctor="${d.id}">Book <span>↗</span></button></div></div></article>`;
+  const credential = d.qualification ? escapeHtml(d.qualification) : 'Arbi Hospital Dinga';
+  const speciality = d.speciality ? `<p class="doctor-speciality">${escapeHtml(d.speciality)}</p>` : '';
+  return `<article class="doctor-card reveal reveal-soft" data-tilt><div class="doctor-photo-wrap"><img class="doctor-photo" src="${d.image}" alt="Portrait of ${d.name}" width="640" height="768" loading="lazy" decoding="async"><span class="doctor-ordinal">0${index + 1} / 0${doctors.length}</span></div><div class="doctor-info"><h3 class="doctor-name">${d.name}</h3><p class="doctor-credential">${credential}</p>${speciality}<span class="doctor-badge ${queue ? 'queue' : 'slot'}"><i></i>${queue ? 'Queue appointment' : 'By appointment'}</span>${d.services.length ? `<ul class="doctor-services" aria-label="Services">${d.services.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : ''}<div class="doctor-card-foot"><span class="schedule-small"><b>${d.schedule}</b>${d.hours}${d.dayOff ? ` · ${d.dayOff}` : ''}</span><button class="doctor-book" type="button" data-doctor="${d.id}" aria-label="Book an appointment with ${d.name}">Book <span aria-hidden="true">→</span></button></div></div></article>`;
 }
 grid.innerHTML = doctors.map(cardMarkup).join('');
 document.querySelector('#year').textContent = new Date().getFullYear();
@@ -42,12 +57,11 @@ function doctorDates(doctor) {
   return result;
 }
 function timeSlots(doctor, date) {
-  const startHour = doctor.booking === 'queue' ? 11 : 10;
-  const endHour = doctor.booking === 'queue' ? 14 : 19;
   const result = [];
   const current = new Date();
   const isToday = date === dateKey(current);
-  for (let mins = startHour * 60; mins < endHour * 60; mins += 10) {
+  const minutes = doctor.sessions.flatMap(([from, to]) => Array.from({ length: Math.ceil((to - from) / 10) }, (_, i) => from + i * 10));
+  for (const mins of minutes) {
     if (isToday && mins <= current.getHours() * 60 + current.getMinutes()) continue;
     const hh24 = Math.floor(mins / 60); const mm = mins % 60;
     const suffix = hh24 >= 12 ? 'pm' : 'am'; const hh = hh24 % 12 || 12;
@@ -79,7 +93,7 @@ function bookingForm() {
   const slots = queue ? [] : timeSlots(doctor, state.date);
   const available = slots.filter((slot) => !sessionTaken.has(`${doctor.id}|${state.date}|${slot.value}`));
   return `<div class="field-group"><label class="form-label">Choose your doctor</label><div class="doctor-select-grid">${doctors.map((d) => `<button class="doctor-option ${d.id === doctor.id ? 'selected' : ''}" type="button" data-pick-doctor="${d.id}"><img src="${d.image}" alt=""><span><b>${d.name}</b><small>${d.booking === 'queue' ? 'Queue appointment' : 'By appointment'}</small></span></button>`).join('')}</div></div>
-  <div class="field-group"><label class="form-label" for="booking-date">${queue ? 'Choose a queue day' : 'Choose a date'}</label><div class="date-row">${dates.map((date) => { const d = dateFromKey(date); return `<button type="button" class="date-chip ${state.date === date ? 'selected' : ''}" data-date="${date}"><small>${weekdays[d.getDay()].slice(0, 3)}</small><b>${monthNames[d.getMonth()].slice(0, 3)} ${d.getDate()}</b></button>`; }).join('')}</div>${queue ? '<div class="queue-callout"><span>◷</span><div><b>Queue visits, Monday & Wednesday · 11:00 am–2:00 pm</b><small>Patients are seen in order. A token is only a front-end preview and is not issued by the hospital.</small></div></div>' : ''}</div>
+  <div class="field-group"><label class="form-label" for="booking-date">${queue ? 'Choose a queue day' : 'Choose a date'}</label><div class="date-row">${dates.map((date) => { const d = dateFromKey(date); return `<button type="button" class="date-chip ${state.date === date ? 'selected' : ''}" data-date="${date}"><small>${weekdays[d.getDay()].slice(0, 3)}</small><b>${monthNames[d.getMonth()].slice(0, 3)} ${d.getDate()}</b></button>`; }).join('')}</div>${queue ? '<div class="queue-callout"><span>◷</span><div><b>Queue visits, ${escapeHtml(doctor.schedule)} · ${escapeHtml(doctor.hours)}</b><small>Patients are seen in order. A token is only a front-end preview and is not issued by the hospital.</small></div></div>' : ''}</div>
   ${queue ? `<div class="field-group"><label class="form-label" for="booking-visit-kind">Appointment type</label><div class="choice-pair"><button type="button" class="choice-chip ${state.kind === 'Normal' ? 'selected' : ''}" data-kind="Normal">Normal</button><button type="button" class="choice-chip ${state.kind === 'Advance' ? 'selected' : ''}" data-kind="Advance">Advance</button></div></div>` : `<div class="field-group"><label class="form-label">Choose a time · ${doctor.hours}</label><div class="slot-grid">${slots.map((slot) => { const key = `${doctor.id}|${state.date}|${slot.value}`; const blocked = sessionTaken.has(key); return `<button type="button" class="slot-chip ${state.slot === slot.value ? 'selected' : ''}" data-slot="${slot.value}" ${blocked ? 'disabled' : ''}>${slot.label}</button>`; }).join('')}</div><p class="time-hint">10-minute appointment times. ${available.length} options currently shown in this demo.</p></div><div class="field-group"><label class="form-label" for="booking-kind">Appointment type</label><div class="choice-pair"><button type="button" class="choice-chip ${state.kind === 'Normal' ? 'selected' : ''}" data-kind="Normal">Normal</button><button type="button" class="choice-chip ${state.kind === 'Advance' ? 'selected' : ''}" data-kind="Advance">Advance</button></div></div>`}
   <div class="booking-error" aria-live="polite"></div><div class="dialog-actions"><button class="button button-secondary" type="button" data-cancel>Cancel</button><button class="button button-primary" type="button" data-next>Continue <span>→</span></button></div>`;
 }
@@ -89,7 +103,7 @@ function patientForm() {
 }
 function review() {
   const doctor = state.doctor;
-  const time = doctor.booking === 'queue' ? 'Queue visit · Monday & Wednesday, 11:00 am–2:00 pm' : `${state.slotLabel || timeSlots(doctor, state.date).find((v) => v.value === state.slot)?.label || ''} · ${doctor.hours}`;
+  const time = doctor.booking === 'queue' ? `Queue visit · ${doctor.schedule}, ${doctor.hours}` : `${state.slotLabel || timeSlots(doctor, state.date).find((v) => v.value === state.slot)?.label || ''} · ${doctor.hours}`;
   return `<div class="summary-card"><div class="summary-head"><img src="${doctor.image}" alt=""><div><b>${doctor.name}</b><small>Arbi Hospital Dinga · ${doctor.booking === 'queue' ? 'Queue appointment' : '10-minute appointment'}</small></div></div><div class="summary-fields"><div><small>DATE</small><b>${dateLabel(state.date, true)}</b></div><div><small>TIME / ARRANGEMENT</small><b>${escapeHtml(time)}</b></div><div><small>APPOINTMENT TYPE</small><b>${state.kind} booking request</b></div><div><small>PATIENT</small><b>${escapeHtml(state.person.name)}, ${escapeHtml(state.person.age)} years</b></div><div><small>PHONE</small><b>${escapeHtml(state.person.phone)}</b></div><div><small>GENDER</small><b>${escapeHtml(state.person.gender)}</b></div><div style="grid-column:1/-1"><small>REASON FOR VISIT</small><b>${escapeHtml(state.person.reason)}</b></div></div></div><p class="form-footnote">Sending this request shares the details above with Arbi Hospital Dinga. The hospital will contact you to confirm; this is not a confirmed appointment.</p><div class="booking-error" aria-live="polite"></div><div class="dialog-actions"><button class="button button-secondary" type="button" data-back>Edit details</button><button class="button button-primary" type="button" data-submit>Send booking request <span>→</span></button></div>`;
 }
 function success() {
@@ -163,12 +177,169 @@ document.addEventListener('click', (event) => {
   }
   if (event.target.closest('[data-finish]')) { dialog.close(); return; }
 });
-document.querySelector('.dialog-close').addEventListener('click', () => dialog.close());
+dialog.querySelector('.dialog-close').addEventListener('click', () => dialog.close());
 dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
 const menuToggle = document.querySelector('.menu-toggle');
+const navLinks = document.querySelector('.nav-links');
+function closeMenu() { navLinks.classList.remove('open'); menuToggle.setAttribute('aria-expanded', 'false'); menuToggle.setAttribute('aria-label', 'Open navigation'); }
 menuToggle.addEventListener('click', () => {
-  const nav = document.querySelector('.nav-links'); const open = nav.classList.toggle('open'); menuToggle.setAttribute('aria-expanded', String(open));
+  const open = navLinks.classList.toggle('open');
+  menuToggle.setAttribute('aria-expanded', String(open));
+  menuToggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
 });
-document.querySelectorAll('.nav-links a').forEach((link) => link.addEventListener('click', () => {
-  document.querySelector('.nav-links').classList.remove('open'); menuToggle.setAttribute('aria-expanded', 'false');
+navLinks.querySelectorAll('a').forEach((link) => link.addEventListener('click', closeMenu));
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && navLinks.classList.contains('open')) { closeMenu(); menuToggle.focus(); } });
+
+/* ---------- Contact buttons (Call / WhatsApp / Emergency) ---------- */
+const isLocalPreview = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+function digitsOnly(value) { return String(value || '').replace(/\D/g, ''); }
+function internationalPk(value) {
+  const d = digitsOnly(value);
+  if (d.startsWith('92')) return d;
+  if (d.startsWith('0')) return `92${d.slice(1)}`;
+  return d;
+}
+function contactHref(kind) {
+  const number = CONTACT[kind];
+  if (!digitsOnly(number)) return '';
+  if (kind === 'whatsapp') return `https://wa.me/${internationalPk(number)}`;
+  return `tel:+${internationalPk(number)}`;
+}
+document.querySelectorAll('[data-contact]').forEach((el) => {
+  const href = contactHref(el.dataset.contact);
+  if (href) { el.href = href; return; }
+  if (isLocalPreview) {
+    // Local preview only: keep the button visible so the layout can be reviewed, but make it inert.
+    el.classList.add('contact-pending');
+    el.title = 'Number not provided yet';
+    el.addEventListener('click', (event) => event.preventDefault());
+  } else {
+    el.hidden = true; // Never show a button without a confirmed number on the live site.
+  }
+});
+document.querySelectorAll('.contact-row [data-contact-label]').forEach((el) => {
+  const number = CONTACT[el.dataset.contactLabel];
+  if (digitsOnly(number)) el.textContent = number;
+});
+
+/* ---------- Motion: reveal on scroll, gentle 3D tilt, hero depth ---------- */
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const finePointer = window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 901px)');
+const revealItems = document.querySelectorAll('.reveal');
+if ('IntersectionObserver' in window && !reduceMotion.matches) {
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => { if (entry.isIntersecting) { entry.target.classList.add('in'); io.unobserve(entry.target); } });
+  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+  revealItems.forEach((el, i) => { el.style.transitionDelay = `${(i % 4) * 70}ms`; io.observe(el); });
+} else {
+  revealItems.forEach((el) => el.classList.add('in'));
+}
+
+function attachTilt(el, max) {
+  let frame = 0;
+  el.addEventListener('pointermove', (event) => {
+    if (!finePointer.matches || reduceMotion.matches) return;
+    const rect = el.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width - 0.5;
+    const y = (event.clientY - rect.top) / rect.height - 0.5;
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      el.style.transitionDelay = '0ms';
+      el.classList.add('is-tilting');
+      el.style.setProperty('--ty', `${(x * max).toFixed(2)}deg`);
+      el.style.setProperty('--tx', `${(-y * max).toFixed(2)}deg`);
+    });
+  });
+  el.addEventListener('pointerleave', () => {
+    cancelAnimationFrame(frame);
+    el.classList.remove('is-tilting');
+    el.style.removeProperty('--tx'); el.style.removeProperty('--ty');
+  });
+}
+document.querySelectorAll('[data-tilt]').forEach((el) => attachTilt(el, el.classList.contains('doctor-card') ? 7 : 4));
+
+const stage = document.querySelector('[data-stage]');
+const hero = document.querySelector('.hero');
+if (stage && hero) {
+  let frame = 0;
+  hero.addEventListener('pointermove', (event) => {
+    if (!finePointer.matches || reduceMotion.matches) return;
+    const rect = hero.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width - 0.5;
+    const y = (event.clientY - rect.top) / rect.height - 0.5;
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      stage.style.setProperty('--ry', `${(-12 + x * 10).toFixed(2)}deg`);
+      stage.style.setProperty('--rx', `${(6 - y * 8).toFixed(2)}deg`);
+    });
+  });
+  hero.addEventListener('pointerleave', () => { stage.style.removeProperty('--rx'); stage.style.removeProperty('--ry'); });
+}
+if (!(window.CSS && CSS.supports && CSS.supports('transform-style', 'preserve-3d'))) document.documentElement.classList.add('no-3d');
+
+/* ---------- Installable app (PWA) ---------- */
+const INSTALL_DISMISS_KEY = 'arbi-install-dismissed-at';
+const INSTALL_SNOOZE_MS = 3 * 24 * 60 * 60 * 1000; // show again after 3 days
+const installBanner = document.querySelector('#install-banner');
+const installSheet = document.querySelector('#ios-install');
+let deferredInstallPrompt = null;
+
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isMobile = () => window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
+function readDismissedAt() { try { return Number(localStorage.getItem(INSTALL_DISMISS_KEY)) || 0; } catch { return 0; } }
+function bannerSnoozed() { return Date.now() - readDismissedAt() < INSTALL_SNOOZE_MS; }
+
+function refreshInstallUi() {
+  const installed = isStandalone();
+  document.querySelectorAll('[data-install-app]').forEach((el) => { el.hidden = installed; });
+  if (installBanner) installBanner.hidden = installed || !isMobile() || bannerSnoozed();
+}
+function showInstallSteps() {
+  if (!installSheet) return;
+  installSheet.querySelector('[data-steps="ios"]').hidden = !isIos();
+  installSheet.querySelector('[data-steps="other"]').hidden = isIos();
+  installSheet.showModal();
+}
+async function startInstall() {
+  if (deferredInstallPrompt) {
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null; // the browser's prompt can only be used once
+    promptEvent.prompt();
+    const { outcome } = await promptEvent.userChoice;
+    if (outcome === 'accepted' && installBanner) installBanner.hidden = true;
+    return;
+  }
+  showInstallSteps();
+}
+window.addEventListener('beforeinstallprompt', (event) => { event.preventDefault(); deferredInstallPrompt = event; refreshInstallUi(); });
+window.addEventListener('appinstalled', () => { deferredInstallPrompt = null; if (installBanner) installBanner.hidden = true; });
+document.querySelectorAll('[data-install-app]').forEach((el) => el.addEventListener('click', (event) => {
+  event.preventDefault(); closeMenu(); startInstall();
 }));
+installBanner?.querySelector('.install-close').addEventListener('click', () => {
+  try { localStorage.setItem(INSTALL_DISMISS_KEY, String(Date.now())); } catch { /* storage blocked: hidden for this visit only */ }
+  installBanner.hidden = true;
+});
+installSheet?.addEventListener('click', (event) => {
+  if (event.target === installSheet || event.target.closest('[data-close-dialog]')) installSheet.close();
+});
+window.matchMedia('(display-mode: standalone)').addEventListener?.('change', refreshInstallUi);
+refreshInstallUi(); // shown straight away (in the page flow) so nothing jumps under the visitor's finger later
+
+// Service worker: caches only the site's own files. It never stores form data or booking submissions.
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || isLocalPreview)) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((registration) => {
+      registration.update();
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') registration.update(); });
+    }).catch(() => { /* the website still works without the app features */ });
+  });
+  // When a new version takes over, reload once so installed users see it — never in the middle of a booking.
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading || dialog.open) return;
+    reloading = true; location.reload();
+  });
+}

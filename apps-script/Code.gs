@@ -13,10 +13,11 @@ const HEADERS = [
 ];
 
 const DOCTORS = {
-  khalid: { name: 'Dr. Khalid', mode: 'slot', closedDays: [5] },
-  ahmed: { name: 'Dr. Ahmed', mode: 'slot', closedDays: [5] },
-  ehsan: { name: 'Dr. Ehsan', mode: 'slot', closedDays: [0] },
-  abuzar: { name: 'Dr. Abu Zar', mode: 'queue', closedDays: [0, 2, 3, 4, 5, 6] }
+  // Keep in step with the doctors list in public/app.js. sessions are minutes after midnight.
+  khalid: { name: 'Dr. Khalid Arbi', mode: 'slot', closedDays: [5], sessions: [[540, 1020]] },
+  ahmed: { name: 'Dr. Ahmed Mutee-ur-Rasool', mode: 'slot', closedDays: [5], sessions: [[600, 1080]] },
+  ehsan: { name: 'Dr. Ahsan Bashir Arbi', mode: 'slot', closedDays: [0], sessions: [[660, 840], [960, 1140]] },
+  abuzar: { name: 'Dr. Abuzar Siddique', mode: 'queue', closedDays: [0, 1, 2, 4, 5], sessions: [[660, 840]], hours: '11:00 am–2:00 pm' }
 };
 
 function doGet() {
@@ -48,7 +49,7 @@ function doPost(e) {
     }
 
     const reference = 'AH-' + booking.date.replace(/-/g, '') + '-' + Utilities.getUuid().slice(0, 6).toUpperCase();
-    const arrangement = booking.mode === 'queue' ? 'Queue · 11:00 am–2:00 pm' : booking.slot;
+    const arrangement = booking.mode === 'queue' ? 'Queue · ' + (DOCTORS[booking.doctorId].hours || '') : booking.slot;
     sheet.appendRow([
       new Date(), reference, 'New request', booking.doctorId, booking.doctorName,
       booking.mode, booking.date, plainText_(arrangement), booking.appointmentType,
@@ -102,10 +103,9 @@ function validateBooking_(p) {
     if (!/^\d{2}:\d{2}$/.test(slot)) return invalid_('Please choose a valid appointment time.');
     const parts = slot.split(':').map(Number);
     const minutes = parts[0] * 60 + parts[1];
-    if (parts[0] < 10 || parts[0] >= 19 || parts[1] % 10 !== 0 || parts[1] > 59) {
-      return invalid_('Please choose a valid appointment time.');
-    }
-    if (minutes < 600 || minutes >= 1140) return invalid_('Please choose a valid appointment time.');
+    if (parts[1] % 10 !== 0 || parts[1] > 59) return invalid_('Please choose a valid appointment time.');
+    const inSession = doctor.sessions.some(function(s) { return minutes >= s[0] && minutes < s[1]; });
+    if (!inSession) return invalid_('Please choose a time within the doctor\'s hours.');
   } else if (slot !== '') {
     return invalid_('Queue requests do not use timed slots.');
   }
